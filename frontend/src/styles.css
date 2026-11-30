@@ -528,6 +528,7 @@ hr, .separator { border: 0; border-top: 1px solid var(--border); margin: 0; widt
 .review-card-top { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
 .star-label { font-size: 18px; color: var(--star); letter-spacing: 1px; }
 .review-title { font-weight: bold; }
+.review-variation { font-size: 12px; color: var(--muted); }
 .review-comment { color: var(--text-2); min-height: 40px; margin: 0; overflow-wrap: anywhere; }
 .review-product { font-size: 12px; color: var(--brand-ink); font-weight: bold; text-decoration: none; }
 .reviewer { display: flex; align-items: center; gap: 10px; }

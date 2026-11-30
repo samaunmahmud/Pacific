@@ -7,6 +7,7 @@ import com.pacific.marketplace.repo.ReviewRepository;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -57,8 +58,13 @@ class DemoDataSeederTest extends IntegrationTest {
         long withReviews = 0;
         double lowest = 5, highest = 0;
         for (var p : pages) {
-            long visible = reviewRepository.visibleStats(p.getId()).count();
+            // a variation's reviews are pooled with the rest of its family, which all share one rating
+            List<Long> pool = p.getFamilyId() == null ? List.of(p.getId()) : all.stream()
+                    .filter(o -> !o.isOffer() && p.getFamilyId().equals(o.getFamilyId())).map(o -> o.getId()).toList();
+            long visible = reviewRepository.visibleStats(pool).count();
             assertThat(p.getRatingCount()).isEqualTo((int) visible);
+            all.stream().filter(o -> pool.contains(o.getId()))
+                    .forEach(o -> assertThat(o.getRatingCount()).isEqualTo((int) visible));
             if (visible > 0) {
                 withReviews++;
                 lowest = Math.min(lowest, p.getRatingAvg().doubleValue());

@@ -73,6 +73,23 @@ public final class SellerDtos {
                               List<LowStock> lowStock, int lowStockThreshold) {
     }
 
+    /** One day of sales on the seller's chart (the shop's time zone). */
+    public record DailySales(java.time.LocalDate date, BigDecimal sales, long orders) {
+    }
+
+    /** A period's totals; averageOrder is null when there were no orders. */
+    public record PeriodTotals(BigDecimal sales, long orders, long units, BigDecimal averageOrder) {
+    }
+
+    /** A best seller; store is the seller's store name (shown on the admin dashboard, where products come from every store). */
+    public record TopProduct(Long productId, String name, String store, long units, BigDecimal revenue) {
+    }
+
+    /** Sales over the last {@code days} days, the same span before it for comparison, and the best sellers. */
+    public record SellerInsights(int days, List<DailySales> daily, PeriodTotals current, PeriodTotals previous,
+                                 List<TopProduct> topProducts) {
+    }
+
     public record LedgerEntryDto(Long id, Long orderId, LedgerType type, BigDecimal amount, String note,
                                  Instant createdAt) {
         public static LedgerEntryDto from(LedgerEntry e) {
@@ -82,8 +99,19 @@ public final class SellerDtos {
     }
 
     /** commission is net of what was given back on refunds; refunds is what the seller repaid customers. */
-    public record EarningsDto(BigDecimal balance, BigDecimal sales, BigDecimal commission, BigDecimal payouts,
-                              BigDecimal refunds, PageResponse<LedgerEntryDto> entries) {
+    /**
+     * What a seller has earned and what of it they can actually be paid.
+     *
+     * @param balance     everything the ledger adds up to, held money included
+     * @param available   payable today: past its return window
+     * @param held        earned but still inside a return window, so not yet payable
+     * @param owedBack    how far the settled position has gone below zero, after a refund landed
+     *                    on money already paid out
+     * @param nextRelease when the next held money unlocks, or null if nothing is held
+     */
+    public record EarningsDto(BigDecimal balance, BigDecimal available, BigDecimal held, BigDecimal owedBack,
+                              java.time.Instant nextRelease, BigDecimal sales, BigDecimal commission,
+                              BigDecimal payouts, BigDecimal refunds, PageResponse<LedgerEntryDto> entries) {
     }
 
     // ----- admin -----

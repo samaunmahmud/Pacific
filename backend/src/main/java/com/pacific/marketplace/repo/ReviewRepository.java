@@ -2,6 +2,7 @@ package com.pacific.marketplace.repo;
 
 import com.pacific.marketplace.domain.Review;
 import com.pacific.marketplace.domain.ReviewStatus;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -25,10 +26,14 @@ public interface ReviewRepository extends JpaRepository<Review, Long>, JpaSpecif
 
     boolean existsByUserIdAndProductId(Long userId, Long productId);
 
-    /** Reviews shown on a product page: everything visible, plus the viewer's own review even if flagged. */
-    @Query("select r from Review r join fetch r.user where r.product.id = :productId "
+    /**
+     * Reviews shown on a product page: everything visible, plus the viewer's own reviews even if flagged.
+     * {@code productIds} is the page and, for a variation, every other variation of the product.
+     */
+    @Query("select r from Review r join fetch r.user join fetch r.product where r.product.id in :productIds "
             + "and (r.status = com.pacific.marketplace.domain.ReviewStatus.VISIBLE or r.user.id = :viewerId)")
-    List<Review> findForProductPage(@Param("productId") Long productId, @Param("viewerId") Long viewerId, Sort sort);
+    List<Review> findForProductPage(@Param("productIds") Collection<Long> productIds, @Param("viewerId") Long viewerId,
+                                    Sort sort);
 
     @Query("select r from Review r join fetch r.user join fetch r.product p "
             + "where r.user.id = :userId and (lower(r.comment) like :q or lower(coalesce(r.title, '')) like :q "
@@ -36,12 +41,12 @@ public interface ReviewRepository extends JpaRepository<Review, Long>, JpaSpecif
     List<Review> findMine(@Param("userId") Long userId, @Param("q") String q, Sort sort);
 
     @Query("select new com.pacific.marketplace.repo.RatingStats(avg(r.rating), count(r)) from Review r "
-            + "where r.product.id = :productId and r.status = com.pacific.marketplace.domain.ReviewStatus.VISIBLE")
-    RatingStats visibleStats(@Param("productId") Long productId);
+            + "where r.product.id in :productIds and r.status = com.pacific.marketplace.domain.ReviewStatus.VISIBLE")
+    RatingStats visibleStats(@Param("productIds") Collection<Long> productIds);
 
-    @Query("select r.rating, count(r) from Review r where r.product.id = :productId "
+    @Query("select r.rating, count(r) from Review r where r.product.id in :productIds "
             + "and r.status = com.pacific.marketplace.domain.ReviewStatus.VISIBLE group by r.rating")
-    List<Object[]> ratingDistribution(@Param("productId") Long productId);
+    List<Object[]> ratingDistribution(@Param("productIds") Collection<Long> productIds);
 
     long countByStatus(ReviewStatus status);
 

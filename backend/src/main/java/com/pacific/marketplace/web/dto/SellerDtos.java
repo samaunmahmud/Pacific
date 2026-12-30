@@ -82,8 +82,19 @@ public final class SellerDtos {
     }
 
     /** commission is net of what was given back on refunds; refunds is what the seller repaid customers. */
-    public record EarningsDto(BigDecimal balance, BigDecimal sales, BigDecimal commission, BigDecimal payouts,
-                              BigDecimal refunds, PageResponse<LedgerEntryDto> entries) {
+    /**
+     * What a seller has earned and what of it they can actually be paid.
+     *
+     * @param balance     everything the ledger adds up to, held money included
+     * @param available   payable today: past its return window
+     * @param held        earned but still inside a return window, so not yet payable
+     * @param owedBack    how far the settled position has gone below zero, after a refund landed
+     *                    on money already paid out
+     * @param nextRelease when the next held money unlocks, or null if nothing is held
+     */
+    public record EarningsDto(BigDecimal balance, BigDecimal available, BigDecimal held, BigDecimal owedBack,
+                              java.time.Instant nextRelease, BigDecimal sales, BigDecimal commission,
+                              BigDecimal payouts, BigDecimal refunds, PageResponse<LedgerEntryDto> entries) {
     }
 
     // ----- admin -----

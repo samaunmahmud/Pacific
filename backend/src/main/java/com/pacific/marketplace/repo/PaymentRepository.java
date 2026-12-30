@@ -20,6 +20,14 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query("select p from Payment p where p.checkoutRef = :ref")
     Optional<Payment> lockByCheckoutRef(@Param("ref") String ref);
 
+    /** What buyers actually handed over: only payments that completed. */
+    @Query("select coalesce(sum(p.amount), 0) from Payment p where p.status = com.pacific.marketplace.domain.PaymentStatus.PAID")
+    BigDecimal sumPaid();
+
+    /** What went back to buyers. Recorded on the payment, whatever the order it was for. */
+    @Query("select coalesce(sum(p.refundedAmount), 0) from Payment p")
+    BigDecimal sumRefunded();
+
     @Query("select p.checkoutRef from Payment p where p.status = :status and p.expiresAt < :before")
     List<String> findRefsByStatusAndExpiresBefore(@Param("status") PaymentStatus status, @Param("before") Instant before);
 }

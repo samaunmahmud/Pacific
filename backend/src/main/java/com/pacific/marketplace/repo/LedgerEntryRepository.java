@@ -33,4 +33,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
 
     @Query("select coalesce(sum(e.amount), 0) from LedgerEntry e where e.type = :type")
     BigDecimal sumAllByType(@Param("type") LedgerType type);
+
+    /** Every seller's balance added together: what the marketplace owes sellers in total. */
+    @Query("select coalesce(sum(e.amount), 0) from LedgerEntry e")
+    BigDecimal sumEverything();
 }

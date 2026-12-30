@@ -33,6 +33,7 @@ export function ReviewCard({
         {stars(review.rating)}
       </div>
       {review.title && <div className="review-title">{review.title}</div>}
+      {review.variation && <div className="review-variation">{review.variation.replace(', ', ' | ')}</div>}
       <p className="review-comment">{review.comment}</p>
       {review.status === 'FLAGGED' && review.mine && (
         <span className="badge warn" style={{ alignSelf: 'flex-start' }}>Under review by our moderators</span>

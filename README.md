@@ -360,6 +360,10 @@ messages and variations).
 
 ## Not built yet
 
-Real seller payouts (the ledger is bookkeeping only), changing the email address on an account,
+Real seller payouts — the ledger is bookkeeping only, though it now holds a sale until its return
+window closes and tells payable money apart from held money and from money owed back, so the amount
+to hand a provider is already the right one ([how](docs/holding-the-money.md)). Also: double entry
+and a marketplace cash account, so the books can be reconciled; a payout lifecycle rather than a
+single admin-written row; reserves for new sellers. Then: changing the email address on an account,
 cleaning up photos no product uses any more, cloud storage for photos, and reporting or blocking in messages
 (message attachments, too).

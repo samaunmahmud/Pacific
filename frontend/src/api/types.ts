@@ -491,7 +491,16 @@ export interface LedgerEntry {
 }
 
 export interface Earnings {
+  /** Everything earned, money still inside a return window included. */
   balance: number;
+  /** Payable now: past its return window. */
+  available: number;
+  /** Earned, but the buyer can still send the goods back, so not payable yet. */
+  held: number;
+  /** Owed back to Pacific, after a refund landed on money already paid out. */
+  owedBack: number;
+  /** When the next held money unlocks. Null when nothing is held. */
+  nextRelease: string | null;
   sales: number;
   commission: number;
   payouts: number;

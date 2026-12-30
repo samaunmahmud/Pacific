@@ -293,7 +293,30 @@ class MarketplaceTest extends IntegrationTest {
         send(patch("/api/seller/orders/" + o2 + "/status"), s.token(), Map.of("status", "DELIVERED"), 409);
         mvc.perform(bearer(get("/api/seller/earnings"), s.token())).andExpect(jsonPath("$.balance").value(78.99));
 
-        // payouts: never more than the balance
+        // Delivered is not payable. Both orders are inside their return window, so the money is
+        // earned and visible but cannot be sent anywhere yet -- the buyer can still send the goods
+        // back, and a payout now would have to be refunded out of Pacific's own pocket.
+        mvc.perform(bearer(get("/api/seller/earnings"), s.token()))
+                .andExpect(jsonPath("$.balance").value(78.99))
+                .andExpect(jsonPath("$.available").value(0.00))
+                .andExpect(jsonPath("$.held").value(78.99))
+                .andExpect(jsonPath("$.owedBack").value(0.00))
+                .andExpect(jsonPath("$.nextRelease").isNotEmpty());
+        send(post("/api/admin/sellers/" + s.id() + "/payouts"), admin, Map.of("amount", "70.00"), 409);
+
+        // Let both return windows close. Moving the dates rather than the clock: when the money is
+        // released is exercised exhaustively in SettlementTest, which is pure; what matters here is
+        // that the endpoints are wired to the same rule.
+        em.createQuery("update LedgerEntry e set e.availableFrom = :past").setParameter("past",
+                java.time.Instant.now().minusSeconds(3600)).executeUpdate();
+        em.flush();
+        em.clear();
+        mvc.perform(bearer(get("/api/seller/earnings"), s.token()))
+                .andExpect(jsonPath("$.available").value(78.99))
+                .andExpect(jsonPath("$.held").value(0.00))
+                .andExpect(jsonPath("$.nextRelease").doesNotExist());
+
+        // payouts: never more than what is payable
         send(post("/api/admin/sellers/" + s.id() + "/payouts"), admin, Map.of("amount", "500.00"), 409);
         send(post("/api/admin/sellers/" + s.id() + "/payouts"), admin, Map.of("amount", "-1"), 400);
         send(post("/api/admin/sellers/" + s.id() + "/payouts"), admin, Map.of("amount", "70.00", "note", "Bank transfer"), 201);

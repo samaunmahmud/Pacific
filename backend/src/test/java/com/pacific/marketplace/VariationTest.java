@@ -175,4 +175,55 @@ class VariationTest extends CommittedFlowTestBase {
         assertThat(page.get("sellerName").asText()).isEqualTo("Pacific");
         assertThat(options(page)).containsExactly("Black", "Blue");
     }
+
+    private JsonNode reviewsOf(long productId, String token) throws Exception {
+        return send(get("/api/products/" + productId + "/reviews"), token, null, 200);
+    }
+
+    @Test
+    void reviewsArePooledAcrossVariationsAndSayWhichOneWasReviewed() throws Exception {
+        String name = unique("Pooled Hoodie");
+        Account seller = seller();
+        long red = listProduct(seller, name, "30.00", 10);
+        family(seller, red, "Colour", null, "Red", null, 200);
+        long blue = variation(seller, red, "Blue", null, "30.00", 10, 201);
+
+        Account a = customer();
+        Account b = customer();
+        deliveredOrder(seller, a, red, 1, null);
+        deliveredOrder(seller, b, blue, 1, null);
+        send(post("/api/products/" + red + "/reviews"), a.token(), Map.of("rating", 5, "comment", "Lovely red"), 201);
+        // b bought blue, not red: reviews are still of the variation bought
+        send(post("/api/products/" + red + "/reviews"), b.token(), Map.of("rating", 2, "comment", "Nope"), 403);
+        send(post("/api/products/" + blue + "/reviews"), b.token(), Map.of("rating", 2, "comment", "Faded"), 201);
+
+        // Either page shows both reviews and one summary, each review naming its variation.
+        for (long page : new long[] {red, blue}) {
+            JsonNode res = reviewsOf(page, null);
+            assertThat(res.get("summary").get("count").asInt()).isEqualTo(2);
+            assertThat(res.get("summary").get("average").asDouble()).isEqualTo(3.5);
+            assertThat(res.get("summary").get("distribution").get(4).asInt()).isEqualTo(1);
+            List<String> labels = new ArrayList<>();
+            res.get("reviews").forEach(r -> labels.add(r.get("variation").asText()));
+            assertThat(labels).containsExactlyInAnyOrder("Colour: Red", "Colour: Blue");
+        }
+        // "Your review" is the one of the page you're on.
+        JsonNode onRed = reviewsOf(red, b.token()).get("eligibility");
+        assertThat(onRed.get("purchased").asBoolean()).isFalse();
+        assertThat(onRed.get("ownReviewId").isNull()).isTrue();
+        assertThat(reviewsOf(blue, b.token()).get("eligibility").get("hasReviewed").asBoolean()).isTrue();
+
+        // Every variation carries the family's rating, so the search card and sorting agree with the page.
+        assertThat(products.findById(red).orElseThrow().getRatingCount()).isEqualTo(2);
+        assertThat(products.findById(blue).orElseThrow().getRatingAvg()).isEqualByComparingTo("3.50");
+        long green = variation(seller, red, "Green", null, "30.00", 10, 201);
+        assertThat(products.findById(green).orElseThrow().getRatingCount()).isEqualTo(2);
+
+        // A page that leaves the family takes its reviews with it.
+        send(delete("/api/seller/products/" + blue + "/family"), seller.token(), null, 200);
+        assertThat(reviewsOf(blue, null).get("summary").get("count").asInt()).isEqualTo(1);
+        assertThat(reviewsOf(red, null).get("summary").get("count").asInt()).isEqualTo(1);
+        assertThat(products.findById(blue).orElseThrow().getRatingAvg()).isEqualByComparingTo("2.00");
+        assertThat(products.findById(green).orElseThrow().getRatingAvg()).isEqualByComparingTo("5.00");
+    }
 }

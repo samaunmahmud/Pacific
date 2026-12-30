@@ -43,7 +43,7 @@ public final class ReviewDtos {
                             String imageUrl, ReviewStatus status, String flagReason, String authorName,
                             Instant createdAt, Instant updatedAt, int helpfulCount, int unhelpfulCount,
                             VoteType myVote, boolean mine, boolean canEdit, Instant editableUntil,
-                            boolean editedByAdmin) {
+                            boolean editedByAdmin, String variation) {
 
         /** Builds the DTO as seen by {@code viewerId} (null = anonymous). Must run inside a transaction. */
         public static ReviewDto from(Review r, Long viewerId, VoteType myVote, Duration editWindow, Instant now) {
@@ -55,7 +55,7 @@ public final class ReviewDtos {
                     // only the author sees why their review was flagged; admins get the admin DTO path
                     mine ? r.getFlagReason() : null, r.getUser().getName(), r.getCreatedAt(), r.getUpdatedAt(),
                     r.getHelpfulCount(), r.getUnhelpfulCount(), myVote, mine, canEdit, mine ? until : null,
-                    r.isEditedByAdmin());
+                    r.isEditedByAdmin(), r.getProduct().getVariation());
         }
     }
 

@@ -68,16 +68,19 @@ public class ReviewService {
     /** {@code viewerId} is the signed-in customer, or null for anonymous visitors/admins. */
     @Transactional(readOnly = true)
     public ProductReviewsResponse forProduct(Long listingId, String sort, Long viewerId) {
-        // Reviews live on the catalog page, shared by every seller's offer for the product.
-        Long productId = catalogPage(listingId).getId();
+        // Reviews live on the catalog page, shared by every seller's offer for the product, and a variation's page
+        // shows the reviews of all its variations (each saying which one was reviewed).
+        Product page = catalogPage(listingId);
+        Long productId = page.getId();
+        List<Long> pool = pool(page);
 
-        List<Review> list = reviews.findForProductPage(productId, viewerId == null ? ANONYMOUS : viewerId,
+        List<Review> list = reviews.findForProductPage(pool, viewerId == null ? ANONYMOUS : viewerId,
                 sortFor(sort));
         List<ReviewDto> dtos = toDtos(list, viewerId);
 
-        RatingStats stats = reviews.visibleStats(productId);
+        RatingStats stats = reviews.visibleStats(pool);
         int[] distribution = new int[5];
-        for (Object[] row : reviews.ratingDistribution(productId)) {
+        for (Object[] row : reviews.ratingDistribution(pool)) {
             distribution[((Number) row[0]).intValue() - 1] = ((Number) row[1]).intValue();
         }
         RatingSummary summary = new RatingSummary(round(stats.avg()).doubleValue(), stats.count().intValue(),
@@ -85,8 +88,9 @@ public class ReviewService {
 
         ReviewEligibility eligibility = new ReviewEligibility(false, false, false, null);
         if (viewerId != null) {
-            Long own = list.stream().filter(r -> r.getUser().getId().equals(viewerId)).map(Review::getId)
-                    .findFirst().orElse(null);
+            // Customers review the variation they bought, so "your review" is the one of this page.
+            Long own = list.stream().filter(r -> r.getUser().getId().equals(viewerId)
+                    && r.getProduct().getId().equals(productId)).map(Review::getId).findFirst().orElse(null);
             boolean hasReviewed = own != null || reviews.existsByUserIdAndProductId(viewerId, productId);
             eligibility = new ReviewEligibility(true, orderItems.countPurchases(viewerId, productId) > 0,
                     hasReviewed, own);
@@ -291,10 +295,24 @@ public class ReviewService {
                 .orElseThrow(() -> ApiException.notFound("Product not found."));
     }
 
-    /** Keeps the product's cached average/count in sync (only visible reviews count). */
+    /**
+     * Keeps the product's cached average/count in sync (only visible reviews count). A variation's rating is its
+     * whole family's, so every variation is updated together.
+     */
     public void recalculateRating(Product product) {
-        RatingStats stats = reviews.visibleStats(product.getId());
-        product.setRating(round(stats.avg()), stats.count().intValue());
+        List<Product> pages = product.getFamilyId() == null ? List.of(product)
+                : products.findByFamilyIdOrderByIdAsc(product.getFamilyId());
+        RatingStats stats = reviews.visibleStats(pages.stream().map(Product::getId).toList());
+        BigDecimal avg = round(stats.avg());
+        int count = stats.count().intValue();
+        pages.forEach(p -> p.setRating(avg, count));
+        product.setRating(avg, count); // also when the product has just left the family
+    }
+
+    /** The pages whose reviews this catalog page shows: itself, and for a variation every other variation. */
+    private List<Long> pool(Product page) {
+        if (page.getFamilyId() == null) return List.of(page.getId());
+        return products.findByFamilyIdOrderByIdAsc(page.getFamilyId()).stream().map(Product::getId).toList();
     }
 
     private static BigDecimal round(Double avg) {

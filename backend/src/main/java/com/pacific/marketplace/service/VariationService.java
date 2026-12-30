@@ -34,11 +34,14 @@ public class VariationService {
     private final ProductRepository products;
     private final ProductFamilyRepository families;
     private final BuyBox buyBox;
+    private final ReviewService reviews;
 
     @PersistenceContext
     private EntityManager em;
 
-    public VariationService(ProductRepository products, ProductFamilyRepository families, BuyBox buyBox) {
+    public VariationService(ProductRepository products, ProductFamilyRepository families, BuyBox buyBox,
+                            ReviewService reviews) {
+        this.reviews = reviews;
         this.products = products;
         this.families = families;
         this.buyBox = buyBox;
@@ -126,6 +129,7 @@ public class VariationService {
         checkFree(family, p.getId(), options);
         p.setVariation(family, options[0], options[1]);
         relabel(family); // dimension names may have changed for every variation
+        reviews.recalculateRating(p); // its reviews now count for the whole family
         return ProductDto.from(p).withVariations(forOwner(p));
     }
 
@@ -151,6 +155,7 @@ public class VariationService {
         v.update(v.getName(), v.getDescription(), req.price(), null, req.stock(), v.getImageUrl(), v.getCategory(), true);
         v.setVariation(family, options[0], options[1]);
         v = products.saveAndFlush(v);
+        reviews.recalculateRating(v); // starts with the family's rating
         buyBox.refresh(v.getId());
         return ProductDto.from(v).withVariations(forOwner(v));
     }
@@ -169,6 +174,9 @@ public class VariationService {
             products.flush();
             families.deleteById(familyId);
         }
+        // Its reviews leave with it: it and the rest are rated on their own reviews again.
+        reviews.recalculateRating(p);
+        rest.stream().findFirst().ifPresent(reviews::recalculateRating); // one updates the whole family
         return ProductDto.from(p);
     }
 

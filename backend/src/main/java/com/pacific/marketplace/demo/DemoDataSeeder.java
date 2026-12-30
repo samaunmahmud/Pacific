@@ -297,6 +297,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                     v.setSeller(page.getSeller());
                     v.update(v.getName(), v.getDescription(), price, null, stock, v.getImageUrl(), v.getCategory(), true);
                     v.setVariation(family, colour.getKey(), size);
+                    v.setRating(page.getRatingAvg(), page.getRatingCount()); // reviews are pooled across variations
                     v.setCreatedAt(page.getCreatedAt());
                     products.save(v);
                     added++;

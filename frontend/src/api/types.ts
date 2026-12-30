@@ -322,6 +322,8 @@ export interface Review {
   canEdit: boolean;
   editableUntil: string | null;
   editedByAdmin: boolean;
+  /** Which variation was reviewed ("Colour: Red, Size: M"); a variation's page shows its whole family's reviews. */
+  variation: string | null;
 }
 
 export interface AdminReview {
@@ -444,6 +446,28 @@ export interface SellerStorePage {
   summary: { average: number; count: number; distribution: number[] };
   reviews: SellerRating[];
   eligibility: { signedIn: boolean; canRate: boolean; ownStore: boolean };
+}
+
+export interface DailySales {
+  date: string;
+  sales: number;
+  orders: number;
+}
+
+export interface PeriodTotals {
+  sales: number;
+  orders: number;
+  units: number;
+  averageOrder: number | null;
+}
+
+/** GET /seller/insights?days=7|30|90: the span, the same span before it, and the best sellers by revenue. */
+export interface SellerInsights {
+  days: number;
+  daily: DailySales[];
+  current: PeriodTotals;
+  previous: PeriodTotals;
+  topProducts: { productId: number; name: string; store: string; units: number; revenue: number }[];
 }
 
 export interface SellerStats {

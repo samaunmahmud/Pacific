@@ -322,6 +322,8 @@ export interface Review {
   canEdit: boolean;
   editableUntil: string | null;
   editedByAdmin: boolean;
+  /** Which variation was reviewed ("Colour: Red, Size: M"); a variation's page shows its whole family's reviews. */
+  variation: string | null;
 }
 
 export interface AdminReview {

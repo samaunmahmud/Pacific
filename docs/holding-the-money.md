@@ -43,9 +43,14 @@ before anything becomes payable again — and it is shown to the seller rather t
 
 ## Two smaller things this fixed
 
-`recordRefund` used to return silently when no sale had been booked for the order — a refund issued
-before delivery, say. Money left the marketplace and the ledger showed nothing at all, which is the
-one outcome a ledger must never produce. Refunds are now always recorded.
+`recordRefund` used to return silently when no sale had been booked for the order, and that guard
+was removed so a refund is always recorded.
+
+To be accurate about what that was worth: **it was not fixing an open hole.** A refund only ever
+follows a return, a return requires the order to be `DELIVERED`, and delivery always books the
+sale — so the guard could not be reached and no money was leaking. The change stands as defence in
+depth, because this method should not rely on an invariant enforced two services away to avoid
+writing a false balance, but the original claim here overstated it.
 
 A payout of zero or a negative amount was accepted.
 

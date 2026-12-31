@@ -6,6 +6,7 @@ import com.pacific.marketplace.domain.Order;
 import com.pacific.marketplace.domain.SellerProfile;
 import com.pacific.marketplace.repo.LedgerEntryRepository;
 import com.pacific.marketplace.repo.SellerProfileRepository;
+import com.pacific.marketplace.service.money.Commission;
 import com.pacific.marketplace.service.money.Settlement;
 import com.pacific.marketplace.web.ApiException;
 import com.pacific.marketplace.web.dto.PageResponse;
@@ -74,20 +75,29 @@ public class LedgerService {
      * commission on the goods part of it (delivery carries no commission). Called once per refund; nothing happens for
      * Pacific's own products (no seller) or an order whose sale was never booked.
      *
-     * @param refund    everything refunded to the customer
-     * @param goodsPart the part of it that was for goods rather than delivery
+     * <p>The commission is not worked out from this refund alone. Goods can come back in several pieces, and
+     * rounding each piece on its own does not add up to the rounded whole, so {@link Commission#toGiveBack} works
+     * from everything returned so far and takes off what has already gone back. See that class for the arithmetic.
+     *
+     * @param refund             everything refunded to the customer
+     * @param goodsReturnedInAll every pound of goods that has come back on this order, this refund included
      */
     @Transactional
-    public void recordRefund(Order order, BigDecimal refund, BigDecimal goodsPart, String note) {
+    public void recordRefund(Order order, BigDecimal refund, BigDecimal goodsReturnedInAll, String note) {
         SellerProfile seller = order.getSeller();
         if (seller == null) return; // Pacific's own products have no seller to charge it to
-        // A refund is recorded even when no sale was ever booked -- an order refunded before it was
-        // delivered, say. The old guard returned silently there, so money left the marketplace and the
-        // ledger showed nothing at all, which is the one outcome a ledger must never produce.
+        // Recorded whether or not a sale was booked for this order. There used to be a guard that
+        // returned silently when none was, and it was removed on the grounds that it let money leave
+        // with nothing written down. That was wrong: a refund only ever follows a return, a return
+        // needs the order DELIVERED, and delivery always books the sale, so the guard could not be
+        // reached. Nothing was leaking. It stays removed because this method should not depend on an
+        // invariant two services away to avoid writing a false balance, but that is defence in depth
+        // against a future change, not a hole that was open.
         Instant now = Instant.now();
         ledger.save(new LedgerEntry(seller, order.getId(), LedgerType.REFUND, refund.negate(), note, now));
         BigDecimal rate = order.getCommissionRate() == null ? BigDecimal.ZERO : order.getCommissionRate();
-        BigDecimal commissionBack = goodsPart.multiply(rate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        BigDecimal givenBackAlready = ledger.sumByOrderAndType(order.getId(), LedgerType.COMMISSION_REFUND);
+        BigDecimal commissionBack = Commission.toGiveBack(goodsReturnedInAll, rate, givenBackAlready);
         if (commissionBack.signum() > 0) {
             ledger.save(new LedgerEntry(seller, order.getId(), LedgerType.COMMISSION_REFUND, commissionBack,
                     note + " · commission returned", now));

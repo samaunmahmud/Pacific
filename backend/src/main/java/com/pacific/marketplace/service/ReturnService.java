@@ -191,7 +191,7 @@ public class ReturnService {
             }
             buyBox.refreshFor(r.getItems().stream().map(i -> i.getOrderItem().getProduct().getId()).toList());
         }
-        ledger.recordRefund(order, amount, amount.min(r.itemsValue()), "Return #" + r.getId() + " · order #" + order.getId());
+        ledger.recordRefund(order, amount, goodsReturnedInAll(r, amount), "Return #" + r.getId() + " · order #" + order.getId());
         r.refunded(amount, putBack, Text.clean(note));
         order.addEvent(OrderEventType.REFUNDED, Money.format(amount, currency)
                 + (toCard.signum() > 0 ? " refunded to the card" : " refunded by the seller"));
@@ -202,6 +202,19 @@ public class ReturnService {
     // ---------- helpers ----------
 
     /** The most that may be refunded for this return: the goods, plus delivery if this return completes the order. */
+    /**
+     * Every pound of goods that has come back on this order, this refund included. The commission given back is
+     * worked out from this running total rather than from one refund at a time, because rounded pieces do not add
+     * up to a rounded whole; {@link com.pacific.marketplace.service.money.Commission} explains why.
+     */
+    private BigDecimal goodsReturnedInAll(ReturnRequest r, BigDecimal amountNow) {
+        BigDecimal earlier = r.getOrder().getReturns().stream()
+                .filter(x -> x.getStatus() == ReturnStatus.REFUNDED && !x.getId().equals(r.getId()))
+                .map(x -> x.getRefundAmount() == null ? BigDecimal.ZERO : x.getRefundAmount().min(x.itemsValue()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return earlier.add(amountNow.min(r.itemsValue()));
+    }
+
     private BigDecimal maxRefund(ReturnRequest r) {
         Order order = r.getOrder();
         int totalUnits = order.getItems().stream().mapToInt(OrderItem::getQuantity).sum();

@@ -31,6 +31,9 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
     @Query("select coalesce(sum(e.amount), 0) from LedgerEntry e where e.seller.id = :sellerId and e.type = :type")
     BigDecimal sumByType(@Param("sellerId") Long sellerId, @Param("type") LedgerType type);
 
+    @Query("select coalesce(sum(e.amount), 0) from LedgerEntry e where e.orderId = :orderId and e.type = :type")
+    BigDecimal sumByOrderAndType(@Param("orderId") Long orderId, @Param("type") LedgerType type);
+
     @Query("select coalesce(sum(e.amount), 0) from LedgerEntry e where e.type = :type")
     BigDecimal sumAllByType(@Param("type") LedgerType type);
 }

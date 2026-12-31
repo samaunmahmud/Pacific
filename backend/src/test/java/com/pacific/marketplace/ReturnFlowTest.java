@@ -118,6 +118,40 @@ class ReturnFlowTest extends CommittedFlowTestBase {
     }
 
     @Test
+    void anOrderReturnedAPieceAtATimeGivesBackEveryPennyOfCommission() throws Exception {
+        // The price matters. At the default 10%, £1.03 of goods owes 10.3p of commission, and a penny item is not
+        // needed to see it: two of them returned one at a time used to give back 10p and 10p, when 20.6p of goods
+        // owed 21p. The seller stayed a penny down for good and the ledger never came back to zero. The commission
+        // is now worked out on everything returned so far rather than on each piece, so the pieces add to the whole.
+        Account seller = seller();
+        long pid = listProduct(seller, "Beeswax Wraps", "1.03", 10);
+        Account buyer = customer();
+        JsonNode delivered = deliveredOrder(seller, buyer, pid, 2, null);
+        long orderId = id(delivered);
+
+        // 2 x 1.03 = 2.06 of goods, 21p of commission on it, plus 3.99 delivery the marketplace takes no cut of
+        assertThat(delivered.get("total").decimalValue()).isEqualByComparingTo("6.05");
+        assertThat(earnings(seller).get("commission").decimalValue()).isEqualByComparingTo("0.21");
+        assertThat(balance(seller)).isEqualByComparingTo("5.84"); // 2.06 + 3.99 - 0.21
+
+        // one back: 10p of the commission comes with it
+        JsonNode first = requestReturn(buyer, orderId, itemId(delivered), 1, 201);
+        act(seller, first.get("id").asLong(), "approve", null, 200);
+        act(seller, first.get("id").asLong(), "refund", null, 200);
+        assertThat(balance(seller)).isEqualByComparingTo("4.91"); // 5.84 - 1.03 + 0.10
+
+        // the other back, which completes the order, so delivery is refunded too. The remaining 11p of commission
+        // comes with it, not another 10p: 21p was charged and 21p goes back.
+        JsonNode second = requestReturn(buyer, orderId, itemId(delivered), 1, 201);
+        act(seller, second.get("id").asLong(), "approve", null, 200);
+        JsonNode refunded = act(seller, second.get("id").asLong(), "refund", null, 200);
+        assertThat(refunded.get("refundAmount").decimalValue()).isEqualByComparingTo("5.02"); // 1.03 + 3.99
+
+        assertThat(earnings(seller).get("commission").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(balance(seller)).isEqualByComparingTo("0.00"); // the penny that used to go missing
+    }
+
+    @Test
     void aPayOnDeliveryReturnIsSettledBySellerDirectlyButStillAdjustsTheLedger() throws Exception {
         Account seller = seller();
         long pid = listProduct(seller, "Tin Lantern", "60.00", 5);
